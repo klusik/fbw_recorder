@@ -1,0 +1,3 @@
+fbw.sim.time.simulation_time,fbw.sim.input.delta_eta_pos,fbw.sim.input.delta_xi_pos,fbw.sim.input.delta_zeta_pos,ap_sm.output.enabled_AP1
+0,0.1,0.2,-0.1,1
+1,0.2,0.3,-0.2,1

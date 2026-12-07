@@ -1,0 +1,14 @@
+.agent-local/
+.venv/
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.audit/
+build/
+dist/
+/runtime/simconnect/*.dll
+!/runtime/simconnect/SimConnect.dll
+*.sqlite*
+*.fdr
+*.dmp

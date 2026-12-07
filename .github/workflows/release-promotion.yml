@@ -1,0 +1,68 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/release-promotion.yml
+# Module Type: Protected release workflow
+# Purpose: Complete an explicitly reviewed Windows release.
+# Responsibilities: Verify exact build and PR approval, merge, tag and sync, and retain a draft.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Release promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      begin_run:
+        description: Completed Begin Release run ID
+        type: string
+        required: true
+      qualification_run:
+        description: Completed exact Release qualification run ID
+        type: string
+        required: true
+      pr_number:
+        description: Human-reviewed release pull request number
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: protected-release
+  cancel-in-progress: false
+
+env:
+  BEGIN_RUN: ${{ inputs.begin_run }}
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+  QUALIFICATION_RUN: ${{ inputs.qualification_run }}
+  PR_NUMBER: ${{ inputs.pr_number }}
+
+jobs:
+  complete:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: release-maintainer
+    permissions:
+      contents: write
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorizations and run promote
+        env:
+          GH_TOKEN: ${{ secrets.FBW_PROTECTED_TOKEN }}
+        run: python3 .github/scripts/control.py promote
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-promotion-${{ github.run_attempt }}
+          path: .audit/release-promotion.json
+          if-no-files-found: error
+          retention-days: 14

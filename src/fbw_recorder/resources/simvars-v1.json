@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "registry_version": "1.0.0",
+  "simconnect_sample_period_seconds": 1,
+  "simvars": [
+    {
+      "name": "PLANE LATITUDE",
+      "unit": "degrees",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Aircraft position"
+    },
+    {
+      "name": "PLANE LONGITUDE",
+      "unit": "degrees",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Aircraft position"
+    },
+    {
+      "name": "PLANE ALTITUDE",
+      "unit": "feet",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Aircraft altitude"
+    },
+    {
+      "name": "AIRSPEED INDICATED",
+      "unit": "knots",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Indicated airspeed"
+    },
+    {
+      "name": "AIRSPEED TRUE",
+      "unit": "knots",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "True airspeed"
+    },
+    {
+      "name": "GPS GROUND SPEED",
+      "unit": "knots",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Ground speed"
+    },
+    {
+      "name": "PLANE HEADING DEGREES TRUE",
+      "unit": "degrees",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "True heading"
+    },
+    {
+      "name": "VERTICAL SPEED",
+      "unit": "feet per minute",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Vertical rate"
+    },
+    {
+      "name": "SIMULATION TIME",
+      "unit": "seconds",
+      "type": "FLOAT64",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK standard SimVar documentation",
+      "diagnostic_purpose": "Simulator clock correlation"
+    },
+    {
+      "name": "TITLE",
+      "unit": "string",
+      "type": "STRING256",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX", "A380X", "other"],
+      "origin": "MSFS SimConnect SDK TITLE data definition",
+      "diagnostic_purpose": "Simulator aircraft identity"
+    }
+  ],
+  "fbw_lvars": [
+    {
+      "name": "L:A32NX_FCU_ALT_INCREMENT_1000",
+      "unit": "bool",
+      "type": "boolean",
+      "frequency_hz": 1,
+      "aircraft": ["A32NX"],
+      "origin": "flybywiresim/aircraft 9cc12dd9035b112a2acc45e98ef76643b1ce1079, fbw-a32nx/src/wasm/fbw_a320/src/interface/SimConnectInterface.cpp:1904",
+      "diagnostic_purpose": "FCU altitude increment mode",
+      "status": "documented_candidate_not_yet_sampled"
+    }
+  ]
+}

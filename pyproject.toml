@@ -1,0 +1,50 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: pyproject.toml
+# Module Type: Python package metadata
+# Purpose: Resolve the desktop runtime and supported developer tools.
+# Responsibilities: Declare launcher, package data and direct dependencies.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fbw-recorder"
+dynamic = ["version"]
+description = "Local flight diagnostics and incident recorder for FlyByWire aircraft"
+readme = "README.md"
+requires-python = ">=3.14,<3.15"
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "licenses/*.txt"]
+authors = [{name = "Rudolf Klusal"}]
+dependencies = [
+  "psutil==7.2.2",
+  "PySide6-Essentials==6.10.3",
+]
+
+[project.urls]
+Repository = "https://github.com/klusik/fbw_recorder"
+
+[project.scripts]
+fbw-recorder = "fbw_recorder.__main__:main"
+
+[dependency-groups]
+test = ["pytest==9.2.0", "pytest-qt==4.5.0"]
+build = ["pyinstaller==6.22.3"]
+
+[tool.setuptools.dynamic]
+version = {attr = "fbw_recorder.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+fbw_recorder = ["resources/*.json", "resources/*.csv", "resources/*.ico"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"
+addopts = ["-ra", "--strict-config", "--strict-markers"]

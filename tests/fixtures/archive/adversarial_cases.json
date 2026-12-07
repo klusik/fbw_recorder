@@ -1,0 +1,9 @@
+{
+  "unsafe_names": [
+    "../outside.txt",
+    "/absolute/path",
+    "C:/absolute/path",
+    "folder\\..\\outside.txt"
+  ],
+  "unsupported_schemas": [0, 2, "1", null, true]
+}
