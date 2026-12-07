@@ -1,0 +1,95 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/release-qualification.yml
+# Module Type: Protected release workflow
+# Purpose: Assemble the exact frozen source and verify native installer output.
+# Responsibilities: Verify protected origin and native artifact integrity before opening the release PR.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Release qualification
+
+on:
+  workflow_dispatch:
+    inputs:
+      begin_run:
+        description: Completed Begin Release run ID
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: protected-release
+  cancel-in-progress: false
+
+env:
+  BEGIN_RUN: ${{ inputs.begin_run }}
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+
+jobs:
+  select:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      source: ${{ steps.select.outputs.source }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/control.py select-release
+  build:
+    needs: select
+    uses: ./.github/workflows/windows-package.yml
+    with:
+      source: ${{ needs.select.outputs.source }}
+  qualify:
+    needs: [select, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorizations and run qualify-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/control.py qualify-release
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-assembly-${{ github.run_attempt }}
+          path: .audit/release-assembly.json
+          if-no-files-found: error
+          retention-days: 14
+  propose:
+    needs: [qualify]
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-maintainer
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorizations and run propose-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/control.py propose-release
