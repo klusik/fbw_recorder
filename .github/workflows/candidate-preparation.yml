@@ -1,0 +1,52 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/candidate-preparation.yml
+# Module Type: Hosted BASIC
+# Purpose: Check each exact feature candidate.
+# Responsibilities: Retain the immutable main merge base and compact source results.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Basic source checks
+
+on:
+  push:
+    branches: ['feature/**', 'fix/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: basic-source-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  basic:
+    if: startsWith(github.ref_name, 'feature/') || startsWith(github.ref_name, 'fix/')
+    # Use the pinned standard CPython x64 build on the current Ubuntu runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+          architecture: x64
+      - name: Check source contracts against the observed main merge base
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="$(git merge-base HEAD refs/remotes/origin/main)"
+          python scripts/audit.py basic --base "$base" --report .audit/basic.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: basic-source-${{ github.run_attempt }}
+          path: .audit/basic.json
+          if-no-files-found: error
+          retention-days: 7

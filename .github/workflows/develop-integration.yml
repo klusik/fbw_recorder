@@ -1,0 +1,144 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/develop-integration.yml
+# Module Type: Owner-controlled integration
+# Purpose: Qualify one exact feature commit above develop.
+# Responsibilities: Seal BASIC and FULL outputs before the authorized non-forced fast-forward.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Integrate into develop
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_branch:
+        description: Exact feature or fix branch
+        type: string
+        required: true
+      candidate:
+        description: Exact feature head SHA
+        type: string
+        required: true
+      base:
+        description: Observed origin/develop SHA
+        type: string
+        required: true
+      basic_run:
+        description: Successful exact-SHA Basic source checks run ID
+        type: string
+        required: true
+      qualify_only:
+        description: Seal the candidate without publishing
+        type: boolean
+        default: true
+      qualified_run:
+        description: Optional previous sealed integration run ID
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: develop-integration
+  cancel-in-progress: false
+
+env:
+  SOURCE_BRANCH: ${{ inputs.source_branch }}
+  CANDIDATE_SHA: ${{ inputs.candidate }}
+  BASE_SHA: ${{ inputs.base }}
+  BASIC_RUN: ${{ inputs.basic_run }}
+  QUALIFIED_RUN: ${{ inputs.qualified_run }}
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+
+jobs:
+  select:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the selected commit, exact develop base and hosted BASIC
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/control.py select
+  full:
+    needs: select
+    if: inputs.qualified_run == ''
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.candidate }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.9'
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - run: uv sync --locked --group test
+      - name: Run the central FULL audit on Windows
+        shell: pwsh
+        run: uv run --locked --group test python scripts/audit.py full --base $env:BASE_SHA --report .audit/full.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: full-audit-${{ github.run_attempt }}
+          path: .audit/full.json
+          if-no-files-found: error
+          retention-days: 14
+  seal:
+    needs: [select, full]
+    if: needs.select.result == 'success' && needs.full.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Authenticate and seal completed checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/control.py seal
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: integration-execution-${{ github.run_attempt }}
+          path: .audit/integration.json
+          if-no-files-found: error
+          retention-days: 14
+  publish:
+    needs: [select, full, seal]
+    if: |
+      !cancelled() && !inputs.qualify_only && github.ref == 'refs/heads/main'
+      && needs.select.result == 'success'
+      && ((needs.full.result == 'success' && needs.seal.result == 'success')
+          || (inputs.qualified_run != '' && needs.full.result == 'skipped' && needs.seal.result == 'skipped'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: protected-develop
+    permissions:
+      contents: write
+      actions: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Republish exact-check evidence and fast-forward protected develop
+        env:
+          GH_TOKEN: ${{ secrets.FBW_PROTECTED_TOKEN }}
+        run: python3 .github/scripts/control.py publish

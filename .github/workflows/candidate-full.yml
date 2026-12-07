@@ -1,0 +1,91 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/candidate-full.yml
+# Module Type: Hosted candidate qualification
+# Purpose: Run FULL on every exact feature and fix candidate commit.
+# Responsibilities: Capture the immutable develop merge base and retain compact Windows results.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Candidate FULL
+
+on:
+  push:
+    branches: ['feature/**', 'fix/**']
+    paths:
+      - '.python-version'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'src/**'
+      - 'tests/**'
+      - 'scripts/audit.py'
+      - 'scripts/source_contracts.py'
+      - 'scripts/build_*.py'
+      - 'packaging/**'
+      - 'runtime/simconnect/**'
+      - '.github/scripts/**'
+      - '.github/workflows/*.yml'
+      - 'AGENTS.md'
+      - 'LICENSE'
+      - 'TESTING.md'
+      - 'README.md'
+      - 'THIRD_PARTY_NOTICES.md'
+      - 'docs/AGENT_AUTHORING.md'
+      - 'docs/DIAGNOSTIC_SOURCES.md'
+      - '.github/AGENTS.md'
+      - 'scripts/AGENTS.md'
+      - 'tests/AGENTS.md'
+      - 'docs/AGENTS.md'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: candidate-full-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    name: FULL on Windows x64
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+          architecture: x64
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        env:
+          UV_CACHE_DIR: ${{ runner.temp }}\uv-cache
+        with:
+          version: '0.13.9'
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - name: Install locked runtime, test, and build dependencies
+        env:
+          UV_CACHE_DIR: ${{ runner.temp }}\uv-cache
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}\fbw-recorder-venv314
+        run: uv sync --locked --group test --group build
+      - name: Run FULL against the observed develop merge base
+        env:
+          UV_CACHE_DIR: ${{ runner.temp }}\uv-cache
+          UV_PROJECT_ENVIRONMENT: ${{ runner.temp }}\fbw-recorder-venv314
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $base = git merge-base HEAD refs/remotes/origin/develop
+          if ($LASTEXITCODE -ne 0 -or !$base) { throw 'Could not resolve the observed develop merge base.' }
+          New-Item -ItemType Directory -Force -Path .audit | Out-Null
+          uv run --locked --group test --group build python scripts/audit.py full --base $base --report .audit/full.json
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: candidate-full-${{ github.run_attempt }}
+          path: .audit/full.json
+          if-no-files-found: warn
+          retention-days: 14

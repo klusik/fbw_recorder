@@ -1,0 +1,67 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/begin-release.yml
+# Module Type: Protected release workflow
+# Purpose: Freeze a previously admitted develop source.
+# Responsibilities: Capture exact main, develop and stable predecessor before creating a release branch.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Begin Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Three-component version, for example 0.1.0
+        type: string
+        required: true
+      source:
+        description: Exact protected develop SHA
+        type: string
+        required: true
+      main_base:
+        description: Exact protected main SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: protected-release
+  cancel-in-progress: false
+
+env:
+  RELEASE_VERSION: ${{ inputs.version }}
+  CANDIDATE_SHA: ${{ inputs.source }}
+  BASE_SHA: ${{ inputs.main_base }}
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+
+jobs:
+  begin:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-maintainer
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorizations and run begin
+        env:
+          GH_TOKEN: ${{ secrets.FBW_PROTECTED_TOKEN }}
+        run: python3 .github/scripts/control.py begin
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: release-origin-${{ github.run_attempt }}
+          path: .audit/release-origin.json
+          if-no-files-found: error
+          retention-days: 14

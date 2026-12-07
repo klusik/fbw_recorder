@@ -1,0 +1,51 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/release-retirement.yml
+# Module Type: Protected release workflow
+# Purpose: Retire an already tagged and retained release branch.
+# Responsibilities: Require the same reviewed merge and an exact old-ref lease before branch deletion.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Release retirement
+
+on:
+  workflow_dispatch:
+    inputs:
+      begin_run:
+        description: Completed Begin Release run ID
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: protected-release
+  cancel-in-progress: false
+
+env:
+  BEGIN_RUN: ${{ inputs.begin_run }}
+  WORKFLOW_SHA: ${{ github.workflow_sha }}
+
+jobs:
+  retire:
+    if: github.ref == 'refs/heads/main' && github.actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: release-retirement
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify authorizations and run retire
+        env:
+          GH_TOKEN: ${{ secrets.FBW_PROTECTED_TOKEN }}
+        run: python3 .github/scripts/control.py retire

@@ -1,0 +1,127 @@
+# Project: FBW Recorder
+# Repository: https://github.com/klusik/fbw_recorder
+# File: .github/workflows/windows-package.yml
+# Module Type: Windows package verification
+# Purpose: Build and install-test the frozen x64 app.
+# Responsibilities: Build the pinned source converter and retain checked native artifacts.
+# Author: Rudolf Klusal
+# License: GPL-3.0-only
+# Lifecycle adapted from PHP Gallery. Original MIT notice in licenses/.
+
+name: Windows package
+
+on:
+  push:
+    branches: ['feature/**', 'fix/**']
+    paths:
+      - '.github/workflows/windows-package.yml'
+      - '.github/scripts/install-inno.ps1'
+      - 'packaging/**'
+      - 'runtime/simconnect/**'
+      - 'scripts/build_windows.py'
+      - 'scripts/build_fdr_converter.py'
+      - 'src/fbw_recorder/__main__.py'
+      - 'src/fbw_recorder/collectors/simconnect*.py'
+      - 'uv.lock'
+      - '.python-version'
+      - 'pyproject.toml'
+  workflow_call:
+    inputs:
+      source:
+        description: Exact source SHA to assemble
+        type: string
+        required: true
+      previous_run_id:
+        description: Optional workflow run containing the previous Windows installer
+        type: string
+        required: false
+      previous_installer_sha256:
+        description: SHA-256 for the previous installer used for update qualification
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  package:
+    name: Windows x64 onedir and install smoke
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.source || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version-file: .python-version
+          architecture: x64
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          version: '0.13.9'
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: flybywiresim/aircraft
+          ref: 9cc12dd9035b112a2acc45e98ef76643b1ce1079
+          path: build/aircraft-source
+          persist-credentials: false
+          sparse-checkout: |
+            tools/fdr2csv
+            fbw-a32nx/src/wasm/fbw_a320/src
+            fbw-a380x/src/wasm/fbw_a380/src
+      - name: Set up locked Python packaging inputs
+        run: uv sync --locked --group build
+      - name: Prepare the official Inno Setup compiler
+        shell: pwsh
+        run: ./.github/scripts/install-inno.ps1
+      - name: Download the prior feature installer
+        if: inputs.previous_run_id != '' || (github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/1-fbw-recorder-runtime'))
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: windows-package-1
+          run-id: ${{ inputs.previous_run_id || '47723576474' }}
+          repository: ${{ github.repository }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: build/previous
+      - name: Build current converter from exact upstream source
+        shell: pwsh
+        run: |
+          rustup toolchain install 1.91.1 --profile minimal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:LIBCLANG_PATH = Join-Path $env:ProgramFiles 'LLVM\bin'
+          uv run --locked python scripts/build_fdr_converter.py --checkout build/aircraft-source --output build/tool
+      - name: Build and verify the actual Windows installer
+        shell: pwsh
+        env:
+          PREVIOUS_RUN_INPUT: ${{ inputs.previous_run_id }}
+          PREVIOUS_SHA_INPUT: ${{ inputs.previous_installer_sha256 }}
+        run: |
+          $arguments = @('--iscc', $env:ISCC, '--converter', 'build/tool/fdr2csv.exe', '--converter-source', 'build/tool/fbw-fdr-converter-source.zip')
+          $previousRun = $env:PREVIOUS_RUN_INPUT
+          $previousHash = $env:PREVIOUS_SHA_INPUT
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF.StartsWith('refs/heads/feature/1-fbw-recorder-runtime')) {
+            $previousRun = '47723576474'
+            $previousHash = '7cf691f7218a7a8adaed8a3e39da0bc335913e6ea46daf12a81f4fa06de25c3c'
+            $previousInstaller = Join-Path $PWD 'build/previous/FBWRecorder-0.1.0-Setup.exe'
+            if (!(Test-Path -LiteralPath $previousInstaller -PathType Leaf)) { throw 'Downloaded previous installer is missing.' }
+            $arguments += @('--previous-installer', $previousInstaller, '--previous-installer-sha256', $previousHash)
+          } elseif ($previousRun -ne '') {
+            if ($previousHash -notmatch '^[0-9a-fA-F]{64}$') { throw 'previous_installer_sha256 is required with previous_run_id.' }
+            $previousInstaller = Get-ChildItem -LiteralPath 'build/previous' -Filter '*-Setup.exe' -File | Select-Object -First 1 -ExpandProperty FullName
+            if (!$previousInstaller) { throw 'Previous installer artifact is missing a setup executable.' }
+            $arguments += @('--previous-installer', $previousInstaller, '--previous-installer-sha256', $previousHash)
+          } elseif ($previousHash -ne '') {
+            throw 'previous_run_id is required with previous_installer_sha256.'
+          }
+          uv run --locked --group build python scripts/build_windows.py @arguments
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: windows-package-${{ github.run_attempt }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
